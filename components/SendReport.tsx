@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { logEvent } from "@/lib/api";
 import { reportLink, reportSubject, reportText, type Report } from "@/lib/report";
 import type { Me } from "@/lib/api";
 import type { Partner, Profile } from "@/lib/types";
@@ -38,6 +39,7 @@ export default function SendReport({ report, partners, auto }: { report: Report;
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Send failed");
       setStatus((s) => ({ ...s, ...Object.fromEntries(ids.map((i) => [i, "sent" as const])) }));
+      logEvent("report_emailed", undefined, { to: ps.map((p) => p.name || p.email), set: report.setTitle });
     } catch (e) {
       setStatus((s) => ({ ...s, ...Object.fromEntries(ids.map((i) => [i, "error" as const])) }));
       setMsg(e instanceof Error ? e.message : "Send failed");
@@ -58,6 +60,7 @@ export default function SendReport({ report, partners, auto }: { report: Report;
     `mailto:${emails.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(reportSubject(report))}&body=${encodeURIComponent(reportText(report, link, 1500))}`;
 
   async function share() {
+    logEvent("report_shared", undefined, { set: report.setTitle });
     const text = reportText(report, link, 1500);
     if (navigator.share) {
       try {
@@ -72,6 +75,7 @@ export default function SendReport({ report, partners, auto }: { report: Report;
   }
 
   async function copyLink() {
+    logEvent("report_link_copied", undefined, { set: report.setTitle });
     await navigator.clipboard.writeText(link);
     setMsg("Link copied.");
   }
@@ -105,7 +109,7 @@ export default function SendReport({ report, partners, auto }: { report: Report;
                     {status[p.id] === "sending" ? "Sending…" : status[p.id] === "sent" ? "Sent ✓" : status[p.id] === "error" ? "Retry" : "Email now"}
                   </button>
                 )}
-                <a className="btn sm" href={link ? mailto([p.email]) : undefined}>
+                <a className="btn sm" href={link ? mailto([p.email]) : undefined} onClick={() => logEvent("report_emailed", undefined, { to: [p.name || p.email], via: "email app", set: report.setTitle })}>
                   {serverEmail ? "Use my email app" : "Email"}
                 </a>
               </div>

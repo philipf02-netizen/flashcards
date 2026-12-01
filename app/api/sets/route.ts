@@ -1,5 +1,5 @@
 import { assertStudentAccess, handler, HttpError, readJson, requireUser } from "@/lib/server/auth";
-import { createSet, listSets } from "@/lib/server/data";
+import { createSet, listSets, logActivity } from "@/lib/server/data";
 
 export const dynamic = "force-dynamic";
 
@@ -17,5 +17,7 @@ export const POST = handler(async (req: Request) => {
   const owner = b.studentId || (u.role === "student" ? u.id : "");
   if (!owner) throw new HttpError(400, "Choose which student this set is for.");
   await assertStudentAccess(u, owner);
-  return { set: await createSet(owner, u.id, b) };
+  const set = await createSet(owner, u.id, b);
+  await logActivity(u.id, owner, "set_created", set.id, { cards: set.cards.length });
+  return { set };
 });

@@ -77,6 +77,28 @@ CREATE TABLE IF NOT EXISTS api_keys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_used_at TIMESTAMPTZ
 );
+ALTER TABLE card_sets ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS activity (
+  id BIGSERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  student_id TEXT,
+  type TEXT NOT NULL,
+  set_id TEXT,
+  detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS activity_student ON activity(student_id, at DESC);
+CREATE TABLE IF NOT EXISTS coach_notes (
+  id TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  set_id TEXT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  reviewed_through TIMESTAMPTZ,
+  practice_set_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS coach_notes_student ON coach_notes(student_id, created_at DESC);
 `;
 
 function ensureSchema() {

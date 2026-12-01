@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { ActivityFeed, CoachNotes } from "@/components/ActivityPanels";
 import { InsightList } from "@/components/ReportView";
 import { analyze } from "@/lib/analyze";
 import { createSet, listSessions, listSets } from "@/lib/api";
@@ -53,6 +54,7 @@ export default function StudentOverview({ studentId, studentName, isStudent }: {
 
   return (
     <div className="stack">
+      <CoachNotes studentId={studentId} />
       <div className="row between">
         <h2>{isStudent ? "My sets" : `${studentName}’s sets`}</h2>
         <Link className="btn primary" href={newHref}>+ New set{isStudent ? "" : ` for ${studentName}`}</Link>
@@ -121,6 +123,7 @@ export default function StudentOverview({ studentId, studentName, isStudent }: {
           </table>
         </section>
       )}
+      <ActivityFeed studentId={studentId} />
     </div>
   );
 }

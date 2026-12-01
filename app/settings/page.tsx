@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ClaudeAccess from "@/components/ClaudeAccess";
 import { useMe } from "@/components/MeProvider";
-import { linkStudent, unlink, updateMe } from "@/lib/api";
+import { linkStudent, logEvent, unlink, updateMe } from "@/lib/api";
 import { uid } from "@/lib/prefs";
 import type { Partner, PartnerRole, Profile } from "@/lib/types";
 
@@ -17,6 +17,17 @@ export default function Settings() {
   const [msg, setMsg] = useState("");
   const [serverEmail, setServerEmail] = useState<boolean | null>(null);
 
+  // Save automatically shortly after any change.
+  const dirty = useRef(false);
+  useEffect(() => {
+    if (!dirty.current) return;
+    const t = setTimeout(() => {
+      save().catch(() => setSaved(false));
+    }, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p, name]);
+
   useEffect(() => {
     fetch("/api/send-report").then((r) => r.json()).then((d) => setServerEmail(!!d.enabled)).catch(() => setServerEmail(false));
   }, []);
@@ -26,6 +37,7 @@ export default function Settings() {
   const isStudent = user.role === "student";
 
   const set = (patch: Partial<Profile>) => {
+    dirty.current = true;
     setP({ ...p, ...patch });
     setSaved(false);
   };
@@ -34,7 +46,9 @@ export default function Settings() {
   async function save() {
     const { studentName: _ignored, ...prefs } = { ...p, partners: p.partners.filter((x) => x.email.trim()) };
     void _ignored;
+    dirty.current = false;
     await updateMe({ name: name.trim() || undefined, prefs });
+    logEvent("settings_saved");
     await reload();
     setSaved(true);
   }
@@ -50,7 +64,7 @@ export default function Settings() {
         </div>
         <label className="field">
           <span>Name</span>
-          <input type="text" value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
+          <input type="text" value={name} onChange={(e) => { dirty.current = true; setName(e.target.value); setSaved(false); }} />
         </label>
       </div>
 
@@ -173,7 +187,7 @@ export default function Settings() {
       </div>
 
       <div className="row">
-        <button className="btn primary big" onClick={save}>Save settings</button>
+        <span className="small muted">Changes save automatically.</span>
         {saved && <span className="tag good">Saved ✓</span>}
       </div>
 

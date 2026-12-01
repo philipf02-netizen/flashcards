@@ -42,6 +42,16 @@ A parent, teacher or student creates a key in the app: Student page → "Let Cla
 | GET | `/api/v1/sets` | All sets with cards |
 | GET | `/api/v1/sessions` | Raw sessions with every answer (`?set=<id>&limit=20`) |
 | POST | `/api/v1/sets` | Add a practice set `{title, description, cards:[{term, definition, category}]}` (key must allow adding sets) |
+| GET | `/api/v1/activity` | Everything that happened: logins, flashcards viewed, sessions, set changes (`?since=<ISO>`) |
+| GET | `/api/v1/notes` | Claude's coach notes; the newest note's `reviewedThrough` marks which sessions were reviewed |
+| POST | `/api/v1/notes` | Add a coach note `{title, body, setId?, practiceSetId?, reviewedThrough?}` (shown to the student and parents/teachers) |
+
+`/api/v1/sessions` also accepts `?since=<ISO>` to get only sessions with new answers.
+
+### Everything is saved
+- Every answer is saved the moment it is given, including sessions he leaves early.
+- The activity log records logins, flashcard viewing (cards seen, flips, time), sessions started and finished, set changes, settings changes and reports sent.
+- Deleting a set hides it but keeps the set and all its history.
 
 ## Setup on Vercel
 1. Vercel → this project → **Storage** → **Create Database** → **Neon (Postgres)** → connect it to the project. This adds `DATABASE_URL`.

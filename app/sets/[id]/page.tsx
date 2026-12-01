@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/components/MeProvider";
 import { useSetWithHistory } from "@/components/StudySetup";
 import { InsightList } from "@/components/ReportView";
 import { analyze } from "@/lib/analyze";
-import { deleteSet } from "@/lib/api";
+import { deleteSet, logEvent } from "@/lib/api";
 import type { CardSet } from "@/lib/types";
 
 function FlipCards({ set }: { set: CardSet }) {
@@ -14,6 +14,29 @@ function FlipCards({ set }: { set: CardSet }) {
   const [flipped, setFlipped] = useState(false);
   const [order, setOrder] = useState(() => set.cards.map((_, k) => k));
   const card = set.cards[order[i]];
+
+  // Record flashcard use when the student leaves the page.
+  const stats = useRef({ seen: new Set<number>(), flips: 0, start: Date.now() });
+  useEffect(() => {
+    stats.current.seen.add(order[i]);
+  }, [i, order]);
+  useEffect(() => {
+    if (flipped) stats.current.flips++;
+  }, [flipped]);
+  useEffect(() => {
+    const send = () => {
+      const st = stats.current;
+      if (st.flips === 0 && st.seen.size <= 1) return;
+      logEvent("flashcards_viewed", set.id, { cardsSeen: st.seen.size, flips: st.flips, seconds: Math.round((Date.now() - st.start) / 1000) });
+      stats.current = { seen: new Set(), flips: 0, start: Date.now() };
+    };
+    const onHide = () => document.visibilityState === "hidden" && send();
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      send();
+    };
+  }, [set.id]);
 
   const go = useCallback(
     (d: number) => {

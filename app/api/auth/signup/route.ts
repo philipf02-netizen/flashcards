@@ -1,5 +1,6 @@
 import { handler, hashPassword, HttpError, makeLinkCode, newId, readJson, startSession } from "@/lib/server/auth";
 import { q } from "@/lib/server/db";
+import { logActivity } from "@/lib/server/data";
 
 export const POST = handler(async (req: Request) => {
   const b = await readJson<{ name?: string; email?: string; password?: string; role?: string }>(req);
@@ -17,5 +18,6 @@ export const POST = handler(async (req: Request) => {
     id, email, name, role, await hashPassword(password), role === "student" ? makeLinkCode() : null,
   ]);
   await startSession(id);
+  await logActivity(id, role === "student" ? id : null, "signup");
   return { ok: true };
 });

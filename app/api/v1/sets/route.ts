@@ -1,5 +1,5 @@
 import { apiKeyAuth, handler, HttpError, readJson } from "@/lib/server/auth";
-import { createSet, listSets } from "@/lib/server/data";
+import { createSet, listSets, logActivity } from "@/lib/server/data";
 import { q } from "@/lib/server/db";
 
 export const dynamic = "force-dynamic";
@@ -17,5 +17,6 @@ export const POST = handler(async (req: Request) => {
   const b = await readJson<{ title?: unknown; description?: unknown; cards?: unknown }>(req);
   const [creator] = await q<{ created_by: string }>("SELECT created_by FROM api_keys WHERE id = $1", [key.id]);
   const set = await createSet(key.student_id, creator.created_by, { ...b, id: undefined });
+  await logActivity(creator.created_by, key.student_id, "practice_set_added_by_claude", set.id, { cards: set.cards.length });
   return { set: { id: set.id, title: set.title, cardCount: set.cards.length } };
 });

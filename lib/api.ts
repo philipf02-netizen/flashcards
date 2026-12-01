@@ -83,3 +83,25 @@ export const deleteKey = (id: string) => api(`/api/keys?id=${encodeURIComponent(
 
 export const importLocal = (b: { sets: CardSet[]; sessions: Session[] }) =>
   api<{ sets: number; sessions: number }>("/api/import", { method: "POST", json: b });
+
+/** Records something the student did. Uses keepalive so it still sends when the page is closing. */
+export function logEvent(type: string, setId?: string, detail?: Record<string, unknown>) {
+  try {
+    fetch("/api/activity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, setId, detail }),
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+}
+
+export type ActivityItem = { type: string; setId: string | null; setTitle: string | null; byName: string; detail: Record<string, unknown>; at: string };
+export const listActivity = (student: string) =>
+  api<{ activity: ActivityItem[] }>(`/api/activity?student=${encodeURIComponent(student)}`).then((d) => d.activity);
+
+export type CoachNote = { id: string; setId: string | null; title: string; body: string; reviewedThrough: string | null; practiceSetId: string | null; createdAt: string };
+export const listNotes = (student: string) =>
+  api<{ notes: CoachNote[] }>(`/api/notes?student=${encodeURIComponent(student)}`).then((d) => d.notes);

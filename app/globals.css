@@ -154,3 +154,4 @@ kbd { font-family: ui-monospace, monospace; font-size: .8em; padding: 1px 6px; b
 .seg button.on { background: var(--brand); color: white; }
 .stage-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .stage-bar > div { transition: width .3s; }
+.panel.coach { border-color: var(--brand); background: linear-gradient(0deg, var(--panel), var(--panel)), var(--brand-soft); }

@@ -53,8 +53,38 @@ export async function linkedGuardians(studentId: string): Promise<LinkedPerson[]
   );
 }
 
+/** Records anything a user does, so parents/teachers (and Claude) can see a full history. */
+export async function logActivity(userId: string, studentId: string | null, type: string, setId?: string | null, detail: Record<string, unknown> = {}) {
+  try {
+    await q("INSERT INTO activity (user_id, student_id, type, set_id, detail) VALUES ($1,$2,$3,$4,$5)", [
+      userId, studentId, type, setId ?? null, JSON.stringify(detail).slice(0, 4000),
+    ]);
+  } catch (e) {
+    console.error("activity log failed", e);
+  }
+}
+
+export type ActivityItem = { type: string; setId: string | null; setTitle: string | null; byName: string; detail: Record<string, unknown>; at: string };
+export async function listActivity(studentId: string, opts: { since?: Date; limit?: number } = {}) {
+  return q<ActivityItem>(
+    `SELECT a.type, a.set_id AS "setId", s.title AS "setTitle", u.name AS "byName", a.detail, a.at
+     FROM activity a JOIN users u ON u.id = a.user_id LEFT JOIN card_sets s ON s.id = a.set_id
+     WHERE a.student_id = $1 AND a.at > $2 ORDER BY a.at DESC LIMIT $3`,
+    [studentId, opts.since ?? new Date(0), Math.min(500, opts.limit ?? 100)]
+  );
+}
+
+export type CoachNote = { id: string; setId: string | null; title: string; body: string; reviewedThrough: string | null; practiceSetId: string | null; createdAt: string };
+export async function listNotes(studentId: string, limit = 20) {
+  return q<CoachNote>(
+    `SELECT id, set_id AS "setId", title, body, reviewed_through AS "reviewedThrough", practice_set_id AS "practiceSetId", created_at AS "createdAt"
+     FROM coach_notes WHERE student_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    [studentId, Math.min(100, limit)]
+  );
+}
+
 export async function listSets(studentId: string) {
-  const rows = await q<SetRow>("SELECT * FROM card_sets WHERE owner_id = $1 ORDER BY updated_at DESC", [studentId]);
+  const rows = await q<SetRow>("SELECT * FROM card_sets WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC", [studentId]);
   return rows.map(toSet);
 }
 
@@ -95,8 +125,15 @@ export async function upsertSession(student: User, s: Session) {
   if (s.attempts.length > 5000) throw new HttpError(400, "Session too large");
   const set = await getSetRow(s.setId);
   if (!set || set.ownerId !== student.id) throw new HttpError(404, "Set not found");
-  const existing = await q<{ student_id: string }>("SELECT student_id FROM study_sessions WHERE id = $1", [s.id]);
+  const existing = await q<{ student_id: string; finished_at: Date | null }>("SELECT student_id, finished_at FROM study_sessions WHERE id = $1", [s.id]);
   if (existing[0] && existing[0].student_id !== student.id) throw new HttpError(403, "Not your session");
+  if (!existing[0]) await logActivity(student.id, student.id, s.mode === "learn" ? "learn_started" : "test_started", s.setId);
+  if (s.finishedAt && !existing[0]?.finished_at) {
+    const wrong = s.attempts.filter((a) => a.result === "wrong").length;
+    await logActivity(student.id, student.id, "session_finished", s.setId, {
+      sessionId: s.id, mode: s.mode ?? "study", answers: s.attempts.length, wrong, minutes: Math.round((s.finishedAt - s.startedAt) / 60000),
+    });
+  }
   const data: Session = { ...s, studentId: student.id, studentName: student.name };
   await q(
     `INSERT INTO study_sessions (id, student_id, set_id, data, started_at, finished_at) VALUES ($1,$2,$3,$4,$5,$6)
