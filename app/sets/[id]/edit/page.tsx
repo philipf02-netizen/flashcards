@@ -2,14 +2,16 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import SetEditor from "@/components/SetEditor";
-import { getSet } from "@/lib/storage";
+import { getSet } from "@/lib/api";
 import type { CardSet } from "@/lib/types";
 
 export default function EditSet() {
   const { id } = useParams<{ id: string }>();
   const [set, setSet] = useState<CardSet | null | undefined>(undefined);
-  useEffect(() => setSet(getSet(id) ?? null), [id]);
-  if (set === undefined) return <main className="wrap" />;
+  useEffect(() => {
+    getSet(id).then(setSet).catch(() => setSet(null));
+  }, [id]);
+  if (set === undefined) return <main className="wrap muted">Loading…</main>;
   if (set === null) return <main className="wrap">Set not found.</main>;
   return (
     <main className="wrap stack">

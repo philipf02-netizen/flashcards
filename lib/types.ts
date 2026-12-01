@@ -8,6 +8,8 @@ export type Card = {
 
 export type CardSet = {
   id: string;
+  /** The student this set belongs to. */
+  ownerId?: string;
   title: string;
   description?: string;
   cards: Card[];
@@ -21,6 +23,8 @@ export type GradeKind = "exact" | "spelling" | "keywords" | "partial" | "blank" 
 
 export type Attempt = {
   cardId: string;
+  /** "mc" = multiple choice (Learn mode); undefined = written/spoken. */
+  format?: "mc" | "written";
   prompt: string;
   expected: string;
   given: string;
@@ -36,12 +40,16 @@ export type Attempt = {
   at: number;
 };
 
+export type Direction = "definition" | "term" | "both";
+
 export type Session = {
   id: string;
+  studentId?: string;
   setId: string;
   setTitle: string;
   studentName: string;
-  answerWith: "definition" | "term";
+  mode?: "study" | "learn";
+  answerWith: Direction;
   requiredCorrect: number;
   cardCount: number;
   startedAt: number;
@@ -49,7 +57,7 @@ export type Session = {
   attempts: Attempt[];
 };
 
-export type PartnerRole = "Parent" | "Teacher" | "Tutor" | "Coach" | "Other";
+export type PartnerRole = "Parent" | "Teacher" | "Tutor" | "Coach" | "Other" | "Linked account";
 
 export type Partner = {
   id: string;
@@ -60,8 +68,19 @@ export type Partner = {
   autoSend: boolean;
 };
 
+export type AppUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: "student" | "guardian";
+  linkCode: string | null;
+};
+
+export type LinkedPerson = { id: string; name: string; email: string };
+
 export type Profile = {
   studentName: string;
+  /** Extra people (beyond linked parent/teacher accounts) who can be emailed reports. */
   partners: Partner[];
   requiredCorrect: number;
   strictness: "lenient" | "strict";

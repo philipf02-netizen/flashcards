@@ -2,10 +2,12 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMe } from "@/components/MeProvider";
+import { useSetWithHistory } from "@/components/StudySetup";
 import { InsightList } from "@/components/ReportView";
 import { analyze } from "@/lib/analyze";
-import { deleteSet, getSessions, getSet } from "@/lib/storage";
-import type { CardSet, Session } from "@/lib/types";
+import { deleteSet } from "@/lib/api";
+import type { CardSet } from "@/lib/types";
 
 function FlipCards({ set }: { set: CardSet }) {
   const [i, setI] = useState(0);
@@ -70,13 +72,10 @@ function FlipCards({ set }: { set: CardSet }) {
 export default function SetPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [set, setSet] = useState<CardSet | null | undefined>(undefined);
-  const [sessions, setSessions] = useState<Session[]>([]);
-
-  useEffect(() => {
-    setSet(getSet(id) ?? null);
-    setSessions(getSessions(id));
-  }, [id]);
+  const { me } = useMe();
+  const { set, sessions } = useSetWithHistory(id);
+  const isStudent = me?.user?.role === "student";
+  const ownerName = me?.students?.find((x) => x.id === set?.ownerId)?.name;
 
   const overall = useMemo(() => {
     if (!set || !sessions.length) return null;
@@ -90,7 +89,7 @@ export default function SetPage() {
     return set ? set.cards.filter((c) => ids.has(c.id)).length : 0;
   }, [sessions, set]);
 
-  if (set === undefined) return <main className="wrap" />;
+  if (set === undefined) return <main className="wrap muted">Loading…</main>;
   if (set === null)
     return (
       <main className="wrap">
@@ -110,7 +109,7 @@ export default function SetPage() {
   return (
     <main className="wrap stack">
       <div>
-        <Link href="/" className="small">← My sets</Link>
+        <Link href={isStudent ? "/" : `/students/${set.ownerId}`} className="small">← {isStudent ? "My sets" : `${ownerName ?? "Student"}’s sets`}</Link>
         <h1>{set.title}</h1>
         <div className="muted">
           {set.cards.length} cards{set.description ? ` · ${set.description}` : ""}
@@ -118,9 +117,10 @@ export default function SetPage() {
       </div>
 
       <div className="row">
-        <Link className="btn primary big" href={`/sets/${set.id}/study`}>🎯 Study (type or speak)</Link>
+        <Link className="btn primary big" href={`/sets/${set.id}/learn`}>🧠 Learn</Link>
+        <Link className="btn big" href={`/sets/${set.id}/study`}>🎯 Test yourself (type or speak)</Link>
         {missedEver > 0 && (
-          <Link className="btn big" href={`/sets/${set.id}/study?only=missed`}>Practice {missedEver} missed cards</Link>
+          <Link className="btn big" href={`/sets/${set.id}/learn?only=missed`}>Practice {missedEver} missed cards</Link>
         )}
       </div>
 
@@ -153,7 +153,7 @@ export default function SetPage() {
           <h2>Study history</h2>
           <table className="cards">
             <thead>
-              <tr><th>Date</th><th>First try</th><th>Missed</th><th /></tr>
+              <tr><th>Date</th><th>Mode</th><th>First try</th><th>Missed</th><th /></tr>
             </thead>
             <tbody>
               {sessions.map((s) => {
@@ -164,9 +164,10 @@ export default function SetPage() {
                       {new Date(s.startedAt).toLocaleString()}
                       {!s.finishedAt && <span className="tag warn" style={{ marginLeft: 6 }}>unfinished</span>}
                     </td>
+                    <td className="small">{s.mode === "learn" ? "Learn" : "Test"}</td>
                     <td>{a.firstTryAccuracy}%</td>
                     <td>{a.missedCards}</td>
-                    <td><Link href={`/results/${s.id}`}>Report & send</Link></td>
+                    <td><Link href={`/results/${s.id}`}>Report</Link></td>
                   </tr>
                 );
               })}
@@ -194,8 +195,7 @@ export default function SetPage() {
             className="btn danger"
             onClick={() => {
               if (confirm(`Delete “${set.title}” and its study history?`)) {
-                deleteSet(set.id);
-                router.push("/");
+                deleteSet(set.id).then(() => router.push(isStudent ? "/" : `/students/${set.ownerId}`));
               }
             }}
           >

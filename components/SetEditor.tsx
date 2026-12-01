@@ -2,12 +2,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { parseCards, type Delimiter } from "@/lib/parse";
-import { saveSet, uid } from "@/lib/storage";
+import { createSet, updateSet } from "@/lib/api";
+import { uid } from "@/lib/prefs";
 import type { Card, CardSet } from "@/lib/types";
 
 const blankCard = (): Card => ({ id: uid(), term: "", definition: "", category: "" });
 
-export default function SetEditor({ initial }: { initial?: CardSet }) {
+export default function SetEditor({ initial, studentId }: { initial?: CardSet; studentId?: string }) {
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -16,6 +17,7 @@ export default function SetEditor({ initial }: { initial?: CardSet }) {
   const [text, setText] = useState("");
   const [delim, setDelim] = useState<Delimiter>("auto");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const preview = text.trim() ? parseCards(text, delim) : [];
 
@@ -48,7 +50,7 @@ export default function SetEditor({ initial }: { initial?: CardSet }) {
     setCards((cs) => cs.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   }
 
-  function save() {
+  async function save() {
     const clean = cards
       .map((c) => ({ ...c, term: c.term.trim(), definition: c.definition.trim(), category: c.category?.trim() || undefined }))
       .filter((c) => c.term || c.definition);
@@ -56,17 +58,21 @@ export default function SetEditor({ initial }: { initial?: CardSet }) {
     if (clean.length < 1) return setError("Add at least one card.");
     const incomplete = clean.findIndex((c) => !c.term || !c.definition);
     if (incomplete >= 0) return setError(`Card ${incomplete + 1} is missing a term or definition.`);
-    const now = Date.now();
-    const set: CardSet = {
-      id: initial?.id ?? uid(),
-      title: title.trim(),
-      description: description.trim() || undefined,
-      cards: clean,
-      createdAt: initial?.createdAt ?? now,
-      updatedAt: now,
-    };
-    saveSet(set);
-    router.push(`/sets/${set.id}`);
+    setBusy(true);
+    setError("");
+    try {
+      const body = { title: title.trim(), description: description.trim() || undefined, cards: clean };
+      if (initial) {
+        await updateSet(initial.id, body);
+        router.push(`/sets/${initial.id}`);
+      } else {
+        const set = await createSet({ ...body, studentId });
+        router.push(`/sets/${set.id}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save");
+      setBusy(false);
+    }
   }
 
   return (
@@ -163,7 +169,7 @@ export default function SetEditor({ initial }: { initial?: CardSet }) {
 
       {error && <div className="notice">{error}</div>}
       <div className="row">
-        <button className="btn primary big" onClick={save}>{initial ? "Save changes" : "Create set"}</button>
+        <button className="btn primary big" onClick={save} disabled={busy}>{initial ? "Save changes" : "Create set"}</button>
         <button className="btn big" onClick={() => router.back()}>Cancel</button>
       </div>
     </div>

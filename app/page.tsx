@@ -1,105 +1,101 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { parseCards } from "@/lib/parse";
-import { SAMPLE_TEXT, SAMPLE_TITLE } from "@/lib/sample";
-import { exportAll, getSessions, getSets, importAll, saveSet, uid } from "@/lib/storage";
-import type { CardSet, Session } from "@/lib/types";
+import { useState } from "react";
+import { useMe } from "@/components/MeProvider";
+import StudentOverview from "@/components/StudentOverview";
+import { importLocal, linkStudent } from "@/lib/api";
+import { localData, markImported } from "@/lib/storage";
 
-export default function Home() {
-  const router = useRouter();
-  const [sets, setSets] = useState<CardSet[] | null>(null);
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const fileRef = useRef<HTMLInputElement>(null);
+function ImportBanner() {
+  const [data, setData] = useState(() => localData());
+  const [msg, setMsg] = useState("");
+  if (!data) return msg ? <div className="notice info small">{msg}</div> : null;
+  return (
+    <div className="notice info row between">
+      <span>
+        This browser has <b>{data.sets.length} set{data.sets.length > 1 ? "s" : ""}</b> saved from before accounts. Move them into your account?
+      </span>
+      <div className="row">
+        <button
+          className="btn sm primary"
+          onClick={async () => {
+            const r = await importLocal(data);
+            markImported();
+            setData(null);
+            setMsg(`Imported ${r.sets} sets and ${r.sessions} study sessions.`);
+            setTimeout(() => window.location.reload(), 1200);
+          }}
+        >
+          Import
+        </button>
+        <button className="btn sm" onClick={() => { markImported(); setData(null); }}>No thanks</button>
+      </div>
+    </div>
+  );
+}
 
-  const load = () => {
-    setSets(getSets());
-    setSessions(getSessions());
-  };
-  useEffect(load, []);
+function GuardianHome() {
+  const { me, reload } = useMe();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const students = me?.students ?? [];
 
-  function addSample() {
-    const now = Date.now();
-    const set: CardSet = {
-      id: uid(),
-      title: SAMPLE_TITLE,
-      description: "Try it out: a few capitals, rivers and times tables.",
-      cards: parseCards(SAMPLE_TEXT).map((r) => ({ id: uid(), ...r })),
-      createdAt: now,
-      updatedAt: now,
-    };
-    saveSet(set);
-    router.push(`/sets/${set.id}`);
-  }
-
-  function backup() {
-    const blob = new Blob([JSON.stringify(exportAll(), null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `flashcards-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  }
-
-  async function restore(f: File) {
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
     try {
-      importAll(JSON.parse(await f.text()));
-      load();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "Could not read that file");
+      await linkStudent(code);
+      setCode("");
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed");
     }
   }
 
-  if (!sets) return <main className="wrap" />;
-
-  const lastBySet = new Map<string, Session>();
-  for (const s of sessions) if (!lastBySet.has(s.setId)) lastBySet.set(s.setId, s);
-
   return (
     <main className="wrap stack">
-      <div className="row between">
-        <div>
-          <h1>My flashcard sets</h1>
-          <div className="muted">Study by typing or speaking. Missed cards come back until you get them right.</div>
-        </div>
-        <Link className="btn primary" href="/sets/new">+ New set</Link>
-      </div>
-
-      {sets.length === 0 ? (
-        <div className="panel stack" style={{ textAlign: "center", padding: 40 }}>
-          <h2>No sets yet</h2>
-          <p className="muted">Paste or upload your terms and definitions — or try a sample set.</p>
-          <div className="row" style={{ justifyContent: "center" }}>
-            <Link className="btn primary big" href="/sets/new">Create a set</Link>
-            <button className="btn big" onClick={addSample}>Try a sample set</button>
-          </div>
-        </div>
-      ) : (
+      <h1>Hi {me?.user?.name}</h1>
+      {students.length === 0 && (
+        <p className="muted">
+          Link a student to see their study history and weak spots. The student finds their <b>link code</b> on their
+          Settings page after creating a student account.
+        </p>
+      )}
+      {students.length > 0 && (
         <div className="grid">
-          {sets.map((s) => {
-            const last = lastBySet.get(s.id);
-            return (
-              <Link key={s.id} href={`/sets/${s.id}`} className="panel setcard">
-                <h3>{s.title}</h3>
-                <div className="muted small">{s.cards.length} cards</div>
-                {last && (
-                  <div className="small" style={{ marginTop: 8 }}>
-                    Last studied {new Date(last.startedAt).toLocaleDateString()}
-                  </div>
-                )}
-              </Link>
-            );
-          })}
+          {students.map((s) => (
+            <Link key={s.id} href={`/students/${s.id}`} className="panel setcard">
+              <h3>{s.name}</h3>
+              <div className="small muted">{s.email}</div>
+              <div className="small" style={{ marginTop: 8 }}>View progress, weak spots and sets →</div>
+            </Link>
+          ))}
         </div>
       )}
+      <form className="panel row" onSubmit={add}>
+        <b>Add a student:</b>
+        <input type="text" placeholder="Link code, e.g. K7Q2MX" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 220 }} aria-label="Student link code" />
+        <button className="btn primary" disabled={!code.trim()}>Add</button>
+        {error && <span className="small" style={{ color: "var(--bad)" }}>{error}</span>}
+      </form>
+    </main>
+  );
+}
 
-      <div className="row small muted" style={{ marginTop: 32 }}>
-        <span>Your sets are saved in this browser.</span>
-        <button className="btn sm" onClick={backup}>Download backup</button>
-        <button className="btn sm" onClick={() => fileRef.current?.click()}>Restore backup</button>
-        {sets.length > 0 && <button className="btn sm" onClick={addSample}>Add sample set</button>}
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
-      </div>
+export default function Home() {
+  const { me } = useMe();
+  if (!me?.user) return null;
+  if (me.user.role === "guardian") return <GuardianHome />;
+  return (
+    <main className="wrap stack">
+      <ImportBanner />
+      {(me.guardians?.length ?? 0) === 0 && (
+        <div className="notice info small">
+          Want a parent or teacher to follow your progress? Give them your link code <b>{me.user.linkCode}</b> (also on{" "}
+          <Link href="/settings">Settings</Link>).
+        </div>
+      )}
+      <StudentOverview studentId={me.user.id} studentName={me.user.name} isStudent />
     </main>
   );
 }

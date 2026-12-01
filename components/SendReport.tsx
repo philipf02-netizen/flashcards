@@ -2,7 +2,15 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { reportLink, reportSubject, reportText, type Report } from "@/lib/report";
-import type { Partner } from "@/lib/types";
+import type { Me } from "@/lib/api";
+import type { Partner, Profile } from "@/lib/types";
+
+/** Linked parent/teacher accounts plus any extra people saved in Settings. */
+export function reportRecipients(me: Me | null, profile: Profile): Partner[] {
+  const linked: Partner[] = (me?.guardians ?? []).map((g) => ({ id: g.id, name: g.name, email: g.email, role: "Linked account", autoSend: true }));
+  const emails = new Set(linked.map((p) => p.email.toLowerCase()));
+  return [...linked, ...profile.partners.filter((p) => !emails.has(p.email.toLowerCase()))];
+}
 
 type Status = Record<string, "sending" | "sent" | "error">;
 
@@ -75,12 +83,13 @@ export default function SendReport({ report, partners, auto }: { report: Report;
       <div>
         <h3>Send results</h3>
         <p className="small muted">
-          The report link opens a read-only page with these results — no account needed.
+          Linked parents and teachers can already see this session in their account. You can also email it or share a
+          read-only link (no account needed).
         </p>
       </div>
       {withEmail.length === 0 ? (
         <div className="notice info small">
-          No accountability partner yet. <Link href="/settings">Add a parent, teacher or tutor</Link> to send results with one tap.
+          No parent or teacher linked yet. Share your link code from <Link href="/settings">Settings</Link> so they can follow your progress.
         </div>
       ) : (
         <div className="stack">

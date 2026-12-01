@@ -1,31 +1,41 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getProfile, saveProfile, uid } from "@/lib/storage";
+import ClaudeAccess from "@/components/ClaudeAccess";
+import { useMe } from "@/components/MeProvider";
+import { linkStudent, unlink, updateMe } from "@/lib/api";
+import { uid } from "@/lib/prefs";
 import type { Partner, PartnerRole, Profile } from "@/lib/types";
 
 const ROLES: PartnerRole[] = ["Parent", "Teacher", "Tutor", "Coach", "Other"];
 
 export default function Settings() {
-  const [p, setP] = useState<Profile | null>(null);
+  const { me, profile, reload } = useMe();
+  const [p, setP] = useState<Profile>(profile);
+  const [name, setName] = useState(me?.user?.name ?? "");
   const [saved, setSaved] = useState(false);
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
   const [serverEmail, setServerEmail] = useState<boolean | null>(null);
 
   useEffect(() => {
-    setP(getProfile());
     fetch("/api/send-report").then((r) => r.json()).then((d) => setServerEmail(!!d.enabled)).catch(() => setServerEmail(false));
   }, []);
 
-  if (!p) return <main className="wrap" />;
+  const user = me?.user;
+  if (!user) return null;
+  const isStudent = user.role === "student";
 
   const set = (patch: Partial<Profile>) => {
     setP({ ...p, ...patch });
     setSaved(false);
   };
-  const setPartner = (i: number, patch: Partial<Partner>) =>
-    set({ partners: p.partners.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+  const setPartner = (i: number, patch: Partial<Partner>) => set({ partners: p.partners.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
 
-  function save() {
-    saveProfile({ ...p!, partners: p!.partners.filter((x) => x.email.trim() || x.name.trim()) });
+  async function save() {
+    const { studentName: _ignored, ...prefs } = { ...p, partners: p.partners.filter((x) => x.email.trim()) };
+    void _ignored;
+    await updateMe({ name: name.trim() || undefined, prefs });
+    await reload();
     setSaved(true);
   }
 
@@ -34,54 +44,103 @@ export default function Settings() {
       <h1>Settings</h1>
 
       <div className="panel stack">
-        <h2>Student</h2>
+        <h2>Account</h2>
+        <div className="small muted">
+          {user.email} · {isStudent ? "Student account" : "Parent / teacher account"}
+        </div>
         <label className="field">
-          <span>Student’s name (shown on reports)</span>
-          <input type="text" value={p.studentName} onChange={(e) => set({ studentName: e.target.value })} />
+          <span>Name</span>
+          <input type="text" value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
         </label>
       </div>
 
-      <div className="panel stack">
-        <div>
-          <h2>Accountability partners</h2>
-          <p className="small muted" style={{ margin: 0 }}>
-            A parent, teacher or anyone else who should see results. After each session the student can send them a
-            report with the score, missed cards and possible weak spots.
-          </p>
+      {isStudent ? (
+        <div className="panel stack">
+          <h2>Parents & teachers</h2>
+          <div>
+            Your link code: <b style={{ fontSize: "1.3rem", letterSpacing: ".1em" }}>{user.linkCode}</b>
+            <div className="small muted">
+              A parent or teacher creates a “Parent or teacher” account, then enters this code to follow your progress.
+            </div>
+          </div>
+          {(me.guardians ?? []).map((g) => (
+            <div key={g.id} className="row between">
+              <div>
+                <b>{g.name}</b> <span className="small muted">{g.email}</span>
+              </div>
+              <button className="btn sm danger" onClick={() => confirm(`Stop sharing with ${g.name}?`) && unlink(g.id).then(reload)}>Remove</button>
+            </div>
+          ))}
         </div>
-        {p.partners.map((x, i) => (
-          <div key={x.id} className="stack" style={{ borderTop: i ? "1px solid var(--line)" : undefined, paddingTop: i ? 16 : 0 }}>
-            <div className="row" style={{ flexWrap: "nowrap" }}>
-              <input type="text" placeholder="Name" value={x.name} onChange={(e) => setPartner(i, { name: e.target.value })} aria-label="Partner name" />
-              <select value={x.role} onChange={(e) => setPartner(i, { role: e.target.value as PartnerRole })} style={{ width: "auto" }} aria-label="Role">
-                {ROLES.map((r) => <option key={r}>{r}</option>)}
-              </select>
+      ) : (
+        <div className="panel stack">
+          <h2>Students</h2>
+          {(me.students ?? []).map((s) => (
+            <div key={s.id} className="row between">
+              <div>
+                <b>{s.name}</b> <span className="small muted">{s.email}</span>
+              </div>
+              <button className="btn sm danger" onClick={() => confirm(`Unlink ${s.name}?`) && unlink(s.id).then(reload)}>Unlink</button>
             </div>
-            <input type="email" placeholder="Email address" value={x.email} onChange={(e) => setPartner(i, { email: e.target.value })} aria-label="Partner email" />
-            <div className="row between">
-              <label className="check small">
-                <input type="checkbox" checked={x.autoSend} onChange={(e) => setPartner(i, { autoSend: e.target.checked })} />
-                Email automatically when a session finishes{serverEmail === false ? " (needs email set up — see below)" : ""}
-              </label>
-              <button className="btn sm danger" onClick={() => set({ partners: p.partners.filter((_, k) => k !== i) })}>Remove</button>
+          ))}
+          <form
+            className="row"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const r = await linkStudent(code);
+                setCode("");
+                setMsg(`Linked to ${r.student.name}.`);
+                await reload();
+              } catch (err) {
+                setMsg(err instanceof Error ? err.message : "Failed");
+              }
+            }}
+          >
+            <input type="text" placeholder="Student’s link code" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 220 }} aria-label="Student link code" />
+            <button className="btn" disabled={!code.trim()}>Add student</button>
+          </form>
+          {msg && <div className="small">{msg}</div>}
+        </div>
+      )}
+
+      {isStudent && (
+        <div className="panel stack">
+          <div>
+            <h2>Other people to email reports to</h2>
+            <p className="small muted" style={{ margin: 0 }}>
+              Linked parents and teachers already see everything in their account. Add anyone else (a coach, a tutor
+              without an account…) who should get reports by email.
+            </p>
+          </div>
+          {p.partners.map((x, i) => (
+            <div key={x.id} className="stack" style={{ borderTop: i ? "1px solid var(--line)" : undefined, paddingTop: i ? 16 : 0 }}>
+              <div className="row" style={{ flexWrap: "nowrap" }}>
+                <input type="text" placeholder="Name" value={x.name} onChange={(e) => setPartner(i, { name: e.target.value })} aria-label="Name" />
+                <select value={x.role} onChange={(e) => setPartner(i, { role: e.target.value as PartnerRole })} style={{ width: "auto" }} aria-label="Role">
+                  {ROLES.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </div>
+              <input type="email" placeholder="Email address" value={x.email} onChange={(e) => setPartner(i, { email: e.target.value })} aria-label="Email" />
+              <div className="row between">
+                <label className="check small">
+                  <input type="checkbox" checked={x.autoSend} onChange={(e) => setPartner(i, { autoSend: e.target.checked })} />
+                  Email automatically after each session{serverEmail === false ? " (needs email set up on the site)" : ""}
+                </label>
+                <button className="btn sm danger" onClick={() => set({ partners: p.partners.filter((_, k) => k !== i) })}>Remove</button>
+              </div>
             </div>
-          </div>
-        ))}
-        <button className="btn" onClick={() => set({ partners: [...p.partners, { id: uid(), name: "", email: "", role: "Parent", autoSend: true }] })}>
-          + Add person
-        </button>
-        {serverEmail === false && (
-          <div className="small muted">
-            Automatic email isn’t switched on for this site yet, so reports go out through your own email app or a share link.
-          </div>
-        )}
-        {serverEmail && <div className="small"><span className="tag good">Automatic email is on</span></div>}
-      </div>
+          ))}
+          <button className="btn" onClick={() => set({ partners: [...p.partners, { id: uid(), name: "", email: "", role: "Coach", autoSend: true }] })}>
+            + Add person
+          </button>
+        </div>
+      )}
 
       <div className="panel stack">
         <h2>Studying</h2>
         <label className="field">
-          <span>Times a missed card must be answered correctly</span>
+          <span>Times a missed card must be answered correctly in a row</span>
           <select value={p.requiredCorrect} onChange={(e) => set({ requiredCorrect: Number(e.target.value) })}>
             {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}×</option>)}
           </select>
@@ -89,7 +148,7 @@ export default function Settings() {
         <label className="field">
           <span>Answer checking</span>
           <select value={p.strictness} onChange={(e) => set({ strictness: e.target.value as Profile["strictness"] })}>
-            <option value="lenient">Lenient — accept small typos (they’re still flagged as spelling slips)</option>
+            <option value="lenient">Lenient — accept small typos (still flagged as spelling slips)</option>
             <option value="strict">Strict — spelling must be exact</option>
           </select>
         </label>
@@ -117,6 +176,8 @@ export default function Settings() {
         <button className="btn primary big" onClick={save}>Save settings</button>
         {saved && <span className="tag good">Saved ✓</span>}
       </div>
+
+      {isStudent && <ClaudeAccess studentId={user.id} studentName={user.name} />}
     </main>
   );
 }

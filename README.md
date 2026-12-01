@@ -2,37 +2,57 @@
 
 A study app in the style of Quizlet, built with Next.js and set up to deploy on Vercel.
 
-## Features (phase 1: Flashcards)
+## Features
 
-- **Create sets** by pasting or uploading cards (`.csv`, `.tsv`, `.txt`, `.json`). Works with Quizlet's export format (tab between term and definition, one card per line), spreadsheets, or `term - definition` text.
-  - An optional third column sets a **topic** (e.g. `Fractions`). Topics let the app find weak areas.
-  - Separate several accepted answers with ` / ` (e.g. `dog / hound`). Text in `(parentheses)` is optional.
-- **Flip cards**: the classic flashcard view (click or space to flip, arrow keys to move).
-- **Study mode**: the student **types or speaks** each answer (speech uses the browser's Web Speech API in Chrome, Edge or Safari). An optional setting reads questions aloud.
-- **Mastery retesting**: a missed card keeps coming back, spaced between other cards, until it has been answered correctly **3 times in a row**. The count is adjustable from 1 to 5.
-- **Forgiving answer checking**: case, punctuation, accents, "the/a/an" and number words are ignored. Small typos count as correct but are flagged as spelling slips (Strict mode turns this off). Numbers must match exactly. An "I was right" button covers mis-heard or mis-graded answers.
-- **Weak-spot analysis**, per session and across all sessions of a set:
+### Accounts and cloud storage
+- **Student** and **parent/teacher** accounts. Everything is stored in a Postgres database, so it works on any device.
+- A student shares their **link code** (Settings). A parent or teacher enters it to see the student's sets, every study session, reports and weak spots. A parent or teacher can follow several students.
+- Parents and teachers can create sets for a linked student.
+- Sets saved in a browser before accounts existed can be imported with one click.
+
+### Studying
+- **Create sets** by pasting or uploading cards (`.csv`, `.tsv`, `.txt`, `.json`). Quizlet exports work as is. An optional third column sets a **topic**. Separate several accepted answers with ` / `.
+- **Flashcards**: classic flip cards.
+- **Learn**: cards are learned in small rounds. A new card starts as multiple choice, then the student writes it (types or says it). Choices can be picked by clicking, with keys 1–4, or by saying the answer.
+- **Test yourself**: every card is a written (typed or spoken) answer.
+- **Answer with**: the definition, the term ("write the term"), or a mix of both.
+- **Mastery rule**: a missed card keeps coming back until it is answered correctly **3 times in a row** (adjustable from 1 to 5).
+- **Forgiving answer checking**: ignores case, punctuation, accents and "the/a/an". Small typos count as correct but are flagged as spelling slips (Strict mode turns this off). Numbers must match exactly. An "I was right" button covers mis-heard answers.
+
+### Weak spots and reports
+- Each session is analysed for:
   - weak topics
-  - mix-ups (the wrong answer belongs to a different card)
-  - spelling slips
+  - mix-ups between cards
+  - spelling
   - numbers and dates
   - incomplete long answers
   - skipped answers
-  - typing vs speaking accuracy
+  - typing vs speaking
   - slow recall
-  - accuracy dropping late in a session (fatigue)
+  - fatigue
   - the hardest cards
-- **Accountability reports**: add parents, teachers or tutors in Settings. After each session the report can be:
-  - emailed automatically (needs the optional Resend setup below)
-  - sent through the student's own email app
-  - shared as a link to a read-only report page (the report is encoded in the link itself, so nothing is stored on a server)
-- **Backup / restore**: data is saved in the browser. You can download a backup file and restore it on another device.
+- Reports can be emailed or shared as a read-only link. Linked parents and teachers see them in their account automatically.
+
+### Progress API (for Claude or other tools)
+A parent, teacher or student creates a key in the app: Student page → "Let Claude see … progress". Send it as `Authorization: Bearer fck_...`.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/v1/summary` | Weak spots, weak cards, topic scores and trends per set (`?set=<id>`, `?days=30`) |
+| GET | `/api/v1/sets` | All sets with cards |
+| GET | `/api/v1/sessions` | Raw sessions with every answer (`?set=<id>&limit=20`) |
+| POST | `/api/v1/sets` | Add a practice set `{title, description, cards:[{term, definition, category}]}` (key must allow adding sets) |
+
+## Setup on Vercel
+1. Vercel → this project → **Storage** → **Create Database** → **Neon (Postgres)** → connect it to the project. This adds `DATABASE_URL`.
+2. Redeploy. Tables are created automatically on first use.
+3. Optional automatic email: add `RESEND_API_KEY` and `REPORT_FROM_EMAIL` (see below).
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000
+DATABASE_URL=postgres://user:pass@localhost:5432/flashcards npm run dev     # http://localhost:3000
 npm test        # unit tests for grading, parsing and analysis
 ```
 
@@ -44,7 +64,3 @@ npm test        # unit tests for grading, parsing and analysis
    - `REPORT_FROM_EMAIL`: for example `Flashcards <reports@yourdomain.com>`
 3. Redeploy. Settings will then show "Automatic email is on".
 
-## Roadmap
-
-- Phase 2: a "Learn" mode (multiple choice, then written answers, adaptive rounds)
-- Accounts and cloud sync, so a parent or teacher can see history across devices
